@@ -7,6 +7,19 @@ A data-quality audit of a raw, 1+ million-row e-commerce transaction dataset: im
 **Data source:** Chen, D. (2012). *Online Retail II* \[Dataset]. UCI Machine Learning Repository. https://doi.org/10.24432/C5CG6D. Licensed under CC BY 4.0. Data was cleaned and processed by the author of this project.
 
 ---
+## Business questions this project answers
+
+The figures come from the audit and reports in `sql/`. The suggested actions are my recommendations based on this dataset, not proven causes.
+
+| Business question | What the data shows | Suggested business action |
+|---|---|---|
+| **Can we trust the raw numbers?** | 22,202 rows overlap between the two yearly exports (GBP 376,266.82, ~2% of net revenue) and 12,133 rows are repeated inside single sheets (GBP 55,450.05). Without auditing, revenue would be overstated. | Enforce non-overlapping date cut-offs in the data exports and add duplicate checks before reporting. |
+| **How much did the company sell and how much was returned?** | Gross revenue: **GBP 19,643,861.62**, returns: **GBP -716,462.57** (3.65%), net revenue: **GBP 18,927,399.05** (1 Dec 2009 – 9 Dec 2011). A seasonal peak is visible (e.g. Nov 2010: GBP 1.43M gross); Dec 2011 is a partial month (cut-off on 9 Dec). | Use full-month series for seasonal forecasting and exclude partial months from year-over-year comparisons. |
+| **Which customers and products drive revenue?** | Top customer: ID `18102` (**GBP 578,408.64** net). Top product: `22423` (*REGENCY CAKESTAND 3 TIER*, **GBP 314,045.02** net). | Review terms and service for key accounts (like `18102`) to protect them, and standardize SKU naming in the source system. |
+| **How much revenue comes from purchases without a customer ID (`guest = 1`)?** | 22.77% of all rows lack a `customer_id`. Clean guest line items (227,089 rows) generate **GBP 2,568,806.36** net (**13.57%** of revenue), with a lower average line value (GBP 11.31 vs GBP 20.60). | Investigate why IDs are missing (e.g. guest checkout) and encourage customer tagging where possible, while balancing data tracking against checkout friction. |
+| **Which markets have the highest return rates?** *(sales ≥ GBP 10k)* | Main market **UK: 3.76%** (GBP 632.1k on GBP 16.80M). Highest: **Spain (13.25%)**, **Japan (7.62%)**, **UAE (6.28%)**. Lowest: **Netherlands (0.67%)**, **Singapore (0.00%)**. Spain has only GBP 97.8k in sales, so a few large invoices may drive the rate. | Review individual credit notes in high-return markets (starting with Spain) to check whether a few large invoices explain the rate before drawing broader conclusions. |
+| **Can returns be traced back to an earlier sale?** | **88.52%** of clean cancellations (15,859 of 17,915) match an earlier sale; **11.48%** (2,056) have no match. The match is approximate (rule-based), not a direct invoice link. | Add an `original_invoice_id` field to credit notes in the source system so returns can be matched to the original sale automatically. |
+| **Are non-product entries mixed with physical goods?** | **5,913 rows** (postage, fees, discounts, manual entries, vouchers; net **GBP -96,374.46**) sit in `stock_code` alongside regular products. | Add a dedicated transaction-type field in the source system so non-product entries can be filtered without relying on code-pattern rules. |
 
 ## 1. Scale and approach: non-destructive cleaning
 
