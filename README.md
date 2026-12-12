@@ -1,12 +1,13 @@
-# Data Quality Audit and Sales Analysis: Online Retail II (MySQL)
+# Data Quality Audit and Sales Analysis: Online Retail II (MySQL & Power BI)
 
-A data-quality audit of a raw, 1+ million-row e-commerce transaction dataset: import, audit, non-destructive cleaning with quality flags, query optimization with indexes, and answers to four business questions, all in MySQL.
+A data-quality audit and sales analysis of a raw, 1+ million-row e-commerce transaction dataset: import, audit, non-destructive cleaning with quality flags, query optimization with indexes, SQL reporting views, and an interactive two-page Power BI dashboard.
 
-**Tools:** MySQL 8.x (CTEs, window functions, `REGEXP`, `STR_TO_DATE`, `EXPLAIN`, composite indexes), MySQL Workbench.
+**Tools:** MySQL 8.x (CTEs, window functions, `REGEXP`, `STR_TO_DATE`, `EXPLAIN`, composite indexes, views), MySQL Workbench, Power BI Desktop (star schema, DAX).
 
 **Data source:** Chen, D. (2012). *Online Retail II* \[Dataset]. UCI Machine Learning Repository. https://doi.org/10.24432/C5CG6D. Licensed under CC BY 4.0. Data was cleaned and processed by the author of this project.
 
 ---
+
 ## Business questions this project answers
 
 The figures come from the audit and reports in `sql/`. The suggested actions are my recommendations based on this dataset, not proven causes.
@@ -114,8 +115,10 @@ All revenue reports reconcile with each other (for example, the monthly totals e
 * `sql/06_top_customers_products.sql` returns the Top 10 customers (`guest = 0`) and Top 10 products (`GROUP BY stock_code`).
 * `sql/07_guest_revenue_share.sql` calculates the revenue share of purchases without a customer ID (CTE + `SUM() OVER ()`).
 * `sql/08_country_return_rate.sql` calculates the return rate per country (CTE + `HAVING` + `LEFT JOIN` + `COALESCE`).
+* `sql/09_powerbi_views.sql` — reporting layer (`VIEW` definitions) prepared for Power BI: fact table with `in_base` filter flag, deduplicated product dimension, and audit flag summary.
 * `docs/Cleaning.md` contains the cleaning rules and flag definitions.
 * `docs/Dziennik.md` is the project log with check results and measurements (written in Polish).
+* `powerbi/retail_audit_dashboard.pbix` — two-page interactive Power BI report (sales overview and data quality audit).
 
 ---
 
@@ -134,7 +137,7 @@ The data file is not included in this repository (it is too large). To run the p
    ```
 
 5. In `sql/01_create_and_load.sql`, replace the local file paths with your own.
-6. Run the scripts in order, from `01` to `08`.
+6. Run the scripts in order, from `01` to `09`.
 
 The scripts are not designed to be re-run on top of existing tables. To start over, drop `retail_raw` and `retail_clean` first.
 
@@ -147,6 +150,27 @@ I used AI assistants as a tutor and reviewer to work faster, not to replace my o
 * **Where AI helped and where it was wrong:** AI caught that `GROUP BY stock_code, description` splits revenue for products with changing names (I fixed this using `GROUP BY stock_code` and `MAX(description)`). On the other hand, one AI review stated that about 20% of cancellations had no match. I checked in MySQL and the real number is 11.48%.
 * **What I checked myself:** Every figure in this README is based on query results I ran locally in MySQL, and the results are logged in `docs/Dziennik.md`. For example, I confirmed that all 4,382 empty descriptions have `price = 0`, found the single cancellation with a positive quantity (`C496350`), and confirmed that `SP1002` is the only `SP%` product code.
 * **What I decided:** I decided which rows count as revenue (purchases without a customer ID stay in revenue but are excluded from the customer ranking) and which assumptions to accept (identical rows inside one sheet are duplicates). I focused on issues with real financial impact, such as GBP 376.3k of revenue that would be counted twice where the two sheets overlap. Ideas I left out of scope are listed in Section 5 (Assumptions and limitations).
+
+---
+
+## 9. Power BI Dashboard
+
+The interactive report (`powerbi/retail_audit_dashboard.pbix`) brings the SQL audit and sales analysis into two pages:
+
+* **Page 1 — Sales & Returns Overview:** Headline KPIs, monthly net revenue and return rate trend (with partial Dec 2011 noted), Top 10 products and customers, return rate by country (`≥ GBP 10k`), and year/country slicers with a reset button.
+* **Page 2 — Data Quality & Audit:** Reconciliation from raw net revenue (`GBP 19.29M`) to cleaned net revenue (`GBP 18.93M`), audit flag summary table and impact charts (`Included` vs. `Excluded`), and methodology notes.
+
+![Sales & Returns Overview](images/page1_sales_overview.png)
+
+![Data Quality & Audit](images/page2_data_quality.png)
+
+### Power BI data model (`09_powerbi_views.sql`)
+
+Instead of connecting Power BI directly to the raw table, the report reads from three SQL views structured as a simple star schema:
+
+* **`v_fact_sales`** — transaction-level fact view with `DATE(invoice_date)`, pre-calculated `line_amount`, individual audit flags, and a single `in_base` flag mirroring the SQL baseline filter. Keeping all rows allows side-by-side comparison of raw vs. cleaned figures.
+* **`v_dim_product`** — product dimension built from baseline-filtered rows with unique `stock_code` keys and a single standardized label (`MAX(description)`), supporting a clean `1:*` relationship without pulling warehouse notes from flagged rows or splitting revenue across name variations.
+* **`v_flag_summary`** — row-level summary of the 7 audit flags (`Included` vs. `Excluded`) for the data-quality overview.
 
 ---
 
