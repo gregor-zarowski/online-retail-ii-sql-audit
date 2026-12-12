@@ -136,3 +136,23 @@ Status: pomiar „przed indeksami” domknięty. Następny krok: dodanie indeks�
   - Rynek główny (**United Kingdom**): **3,76%** (632,1 tys. zwrotów przy 16,80 mln sprzedaży).
   - Najniższe zwroty wśród dużych rynków: **Netherlands** (**0,67%** przy 549,8 tys. sprzedaży); **Singapore** (**0,00%** przy 13,2 tys. sprzedaży).
 - Status: ukończone (`08_country_return_rate.sql`). Etap 4 (Analiza biznesowa — wszystkie 4 pytania + `GROUP BY`, `CASE WHEN`, `JOIN`, funkcje okna) w pełni zamknięty.
+
+---
+
+## Etap 5 — przygotowanie danych pod Power BI
+
+W skrypcie `09_powerbi_views.sql` powstały trzy widoki (`VIEW`) na bazie `retail_clean`, żeby nie powtarzać warunków wszystkich flag w każdej mierze DAX i nie obciążać Power BI kolumnami obliczeniowymi:
+
+- **`v_fact_sales` (tabela faktów):** pełny zbiór transakcji (czyste i oflagowane), data bez godziny (`DATE(invoice_date)` pod kalendarz), `stock_code`, wartość transakcji (`line_amount = quantity * price`), wszystkie flagi oraz zbiorcza flaga `in_base` (`1` dla wierszy wchodzących do bazy). Zostawienie pełnych danych pozwala porównać w Power BI liczby surowe z liczbami po audycie.
+- **`v_dim_product` (wymiar produktów):** unikalne `stock_code` (`GROUP BY stock_code`) z jedną nazwą produktu (`MAX(description) AS product_name`), odfiltrowane przez filtr bazowy (5 flag technicznych = 0). Filtr dodano po weryfikacji wykresu Top 10 w Power BI — bez niego `MAX(description)` zaciągało z błędnych wierszy robocze notatki magazynowe (np. `wonky bottom/broken` zamiast `REGENCY CAKESTAND 3 TIER`).
+- **`v_flag_summary` (podsumowanie flag):** zlicza wiersze dla każdej z 7 flag z oznaczeniem, czy wchodzą do analizy (`Included`), czy są z niej wykluczone (`Excluded`). Kwoty w GBP celowo pominięto w SQL, żeby policzyć je po stronie Power BI w DAX.
+
+### Dashboard Power BI (`powerbi/retail_audit_dashboard.pbix`)
+
+- **Model i higiena:** wyłączono `Auto date/time`, dodano tabelę kalendarza `DimDate` (DAX) spiętą relacją `1:*` z `FactSales[invoice_date]` oraz relację `1:*` z `DimProduct[stock_code]`.
+- **Miary DAX:** utworzono podstawowe miary finansowe i audytowe (m.in. `Gross Revenue`, `Returns`, `Net Revenue`, `Return Rate %`, `Guest Share %`, `Raw Net Revenue`, `Audit Difference GBP`, `Matched Returns %`, `Flag Impact GBP`) i zweryfikowano zgodność wyników co do grosza ze skryptami SQL (`05`–`08`).
+- **Raport (2 strony):**
+  - **Sales & Returns Overview:** KPI, miesięczny trend przychodu netto i stopy zwrotów (z adnotacją o niepełnym grudniu 2011), rankingi Top 10 produktów i klientów, stopa zwrotów per kraj (`≥ £10k`) oraz filtry kraju i lat z przyciskiem `Reset`.
+  - **Data Quality & Audit:** uzgodnienie surowego przychodu z przychodem netto po audycie, tabela i wykresy wpływu 7 flag jakości danych (`Included` vs `Excluded`) oraz notatki metodologiczne.
+
+Status: projekt (SQL + Power BI) ukończony.
